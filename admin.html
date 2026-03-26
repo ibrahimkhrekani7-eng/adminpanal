@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>داشبۆردی بەڕێوەبردن - MTV+</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <style>
+        body { font-family: Tahoma, Arial, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; }
+        .dashboard-header { text-align: center; margin-bottom: 30px; color: #1a237e; }
+        
+        /* دیزاینی ئامارەکان */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .stat-card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); text-align: center; border-bottom: 4px solid #ccc; }
+        .stat-card.total { border-color: #3f51b5; }
+        .stat-card.active { border-color: #4caf50; }
+        .stat-card.broken { border-color: #f44336; }
+        .stat-number { font-size: 30px; font-weight: bold; margin: 10px 0; }
+        
+        /* دیزاینی بەشەکان */
+        .section-container { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 25px; }
+        h3 { color: #333; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 6px; border: 1px solid #ddd; box-sizing: border-box; font-family: Tahoma; }
+        button { background-color: #3f51b5; color: white; border: none; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.3s; }
+        button:hover { background-color: #303f9f; }
+        
+        .list-group { list-style: none; padding: 0; max-height: 400px; overflow-y: auto; }
+        .list-item { background: #f9f9f9; margin: 10px 0; padding: 15px; border-radius: 8px; border: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; color: white; margin-right: 10px; }
+        .badge.active { background: #4caf50; }
+        .badge.broken { background: #f44336; }
+        .btn-delete { background-color: #f44336; width: auto; padding: 8px 15px; font-size: 14px; margin: 0; }
+        
+        .channel-info { display: flex; align-items: center; gap: 10px; }
+        .channel-logo-img { width: 40px; height: 40px; border-radius: 5px; object-fit: cover; }
+        .user-code { font-family: monospace; background: #e3f2fd; padding: 4px 8px; border-radius: 4px; color: #1565c0; }
+    </style>
+</head>
+<body>
+
+<h1 class="dashboard-header">پلاتفۆرمی بەڕێوەبردنی ئەپڵیکەیشن</h1>
+
+<div class="stats-grid">
+    <div class="stat-card total">
+        <div class="stat-number" id="totalChannels">0</div>
+        <div>کۆی کەناڵەکان</div>
+    </div>
+    <div class="stat-card active">
+        <div class="stat-number" id="activeChannels" style="color: #4caf50;">0</div>
+        <div>کەناڵی ساغ (کارا)</div>
+    </div>
+    <div class="stat-card broken">
+        <div class="stat-number" id="brokenChannels" style="color: #f44336;">0</div>
+        <div>لەکارکەوتوو</div>
+    </div>
+</div>
+
+<div class="section-container">
+    <h3>بەکارهێنەرە تۆمارکراوەکان</h3>
+    <p style="font-size: 14px; color: #666;">ئەو کەسانەی لەناو ئەپەکە ناوی خۆیان نووسیوە لێرە دەردەکەون.</p>
+    <ul class="list-group" id="usersList">
+        </ul>
+</div>
+
+<div class="section-container">
+    <h3>بەڕێوەبردنی ڕیکلام (Banner Ad)</h3>
+    <p style="font-size: 14px; color: #666;">ئەم وێنەیە هەر 10 چرکە جارێک لەسەر شاشەی تەلەڤیزیۆنەکە دەردەکەوێت.</p>
+    <input type="text" id="adImageUrl" placeholder="لینکی وێنەی ڕیکلامەکە (.png یان .jpg)">
+    <button onclick="updateAd()" style="background-color: #ff9800;">نوێکردنەوەی ڕیکلام</button>
+</div>
+
+<div class="section-container">
+    <h3>زیادکردنی کەناڵی نوێ</h3>
+    <input type="text" id="channelName" placeholder="ناوی کەناڵ (نموونە: دهۆک سپۆرت)">
+    <input type="text" id="channelUrl" placeholder="لینکی پەخش (m3u8)">
+    <input type="text" id="channelLogo" placeholder="لینکی وێنەی لۆگۆی کەناڵ (ئەگەر نیتە بەتاڵی جێبهێڵە)">
+    <input type="number" id="channelOrder" placeholder="ژمارەی ڕیزبەندی لە ڕیمۆت (نموونە: 1)">
+    <select id="channelStatus">
+        <option value="active">ساغە و کاردەکات</option>
+        <option value="broken">لەکارکەوتووە (کێشەی هەیە)</option>
+    </select>
+    <button onclick="addChannel()">زیادکردنی کەناڵ</button>
+
+    <h3 style="margin-top: 30px;">لیستی کەناڵەکان</h3>
+    <ul class="list-group" id="channelsList"></ul>
+</div>
+
+<script>
+    // زانیارییەکانی فایەربەیسەکەی خۆت
+    const firebaseConfig = {
+      apiKey: "AIzaSyD89vaorozZkhqVxFBzDjvoPqRe8IUbIrg",
+      authDomain: "flutter-tv-app-7ea43.firebaseapp.com",
+      projectId: "flutter-tv-app-7ea43",
+      storageBucket: "flutter-tv-app-7ea43.firebasestorage.app",
+      messagingSenderId: "36932344815",
+      appId: "1:36932344815:web:726d5a9754b0213b29741a"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    function loadData() {
+        // هێنانی کەناڵەکان و ژماردنی ئامارەکان
+        db.collection("channels").orderBy("order").onSnapshot((snapshot) => {
+            const list = document.getElementById('channelsList');
+            list.innerHTML = ""; 
+            
+            let total = 0, active = 0, broken = 0;
+
+            snapshot.forEach((doc) => {
+                const data = doc.data();
+                total++;
+                if(data.status === 'broken') broken++; else active++;
+
+                const statusBadge = data.status === 'broken' 
+                    ? '<span class="badge broken">لەکارکەوتوو</span>' 
+                    : '<span class="badge active">ساغ</span>';
+                    
+                const logoHtml = data.logo && data.logo !== "" 
+                    ? `<img src="${data.logo}" class="channel-logo-img">` 
+                    : '<div class="channel-logo-img" style="background:#ddd;text-align:center;line-height:40px;">TV</div>';
+
+                list.innerHTML += `
+                    <li class="list-item">
+                        <div class="channel-info">
+                            <b>${data.order || '-'}</b>
+                            ${logoHtml}
+                            <b>${data.name}</b> ${statusBadge}
+                        </div>
+                        <button class="btn-delete" onclick="deleteChannel('${doc.id}')">سڕینەوە</button>
+                    </li>
+                `;
+            });
+
+            document.getElementById('totalChannels').innerText = total;
+            document.getElementById('activeChannels').innerText = active;
+            document.getElementById('brokenChannels').innerText = broken;
+        });
+
+        // هێنانی لیستی بەکارهێنەرە تۆمارکراوەکان
+        db.collection("users").orderBy("createdAt", "desc").onSnapshot((snapshot) => {
+            const usersList = document.getElementById('usersList');
+            usersList.innerHTML = "";
+            
+            if(snapshot.empty) {
+                usersList.innerHTML = "<li class='list-item'>هیچ بەکارهێنەرێک تۆمار نەکراوە هێشتا...</li>";
+                return;
+            }
+
+            snapshot.forEach((doc) => {
+                const data = doc.data();
+                usersList.innerHTML += `
+                    <li class="list-item">
+                        <div>
+                            <b>${data.fullName}</b>
+                        </div>
+                        <div class="user-code">${data.code}</div>
+                    </li>
+                `;
+            });
+        });
+    }
+
+    function addChannel() {
+        const name = document.getElementById('channelName').value;
+        const url = document.getElementById('channelUrl').value;
+        const logo = document.getElementById('channelLogo').value;
+        const order = parseInt(document.getElementById('channelOrder').value) || 99; // ئەگەر ژمارەی نەدا دەچێتە کۆتایی
+        const status = document.getElementById('channelStatus').value;
+
+        if(name && url) {
+            db.collection("channels").add({ 
+                name: name, 
+                url: url, 
+                logo: logo, 
+                order: order, 
+                status: status, 
+                createdAt: firebase.firestore.FieldValue.serverTimestamp() 
+            })
+            .then(() => {
+                  document.getElementById('channelName').value = "";
+                  document.getElementById('channelUrl').value = "";
+                  document.getElementById('channelLogo').value = "";
+                  document.getElementById('channelOrder').value = "";
+                  alert("کەناڵەکە بە سەرکەوتوویی زیادکرا!");
+            })
+            .catch((error) => {
+                alert("کێشە هەیە لە زیادکردن، تکایە دڵنیابە لە Rules ی فایەربەیسەکەت");
+                console.error(error);
+            });
+        } else {
+            alert("تکایە ناوی کەناڵ و لینکی پەخش پڕبکەرەوە");
+        }
+    }
+
+    function deleteChannel(id) {
+        if(confirm("دڵنیایت لە سڕینەوەی ئەم کەناڵە؟")) {
+            db.collection("channels").doc(id).delete();
+        }
+    }
+
+    // بەڕێوەبردنی ڕیکلام
+    function updateAd() {
+        const imageUrl = document.getElementById('adImageUrl').value;
+        if(imageUrl) {
+            db.collection("settings").doc("mainAd").set({ imageUrl: imageUrl })
+              .then(() => alert("ڕیکلامەکە بە سەرکەوتوویی نوێکرایەوە!"));
+        } else {
+            alert("تکایە لینکی وێنەکە دابنێ");
+        }
+    }
+
+    // کاتی کردنەوەی پەڕەکە داتاکان بهێنە
+    window.onload = loadData;
+</script>
+
+</body>
+</html>
